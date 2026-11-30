@@ -16,6 +16,7 @@ const resolveWebDir = () => {
 
 const SCRIPT_DIR = path.join(resolveWebDir(), "scripts", "kospi-forecast");
 const SCRIPT_PATH = path.join(SCRIPT_DIR, "run_predict.py");
+const AUTOMATION_PATH = path.join(SCRIPT_DIR, "run_automation.py");
 
 const pythonExecutable = () => {
   if (process.env.KOSPI_PREDICT_PYTHON) return process.env.KOSPI_PREDICT_PYTHON;
@@ -127,7 +128,8 @@ export const executeKospiForecast = async (input: {
   llm?: boolean;
   autoTarget?: boolean;
 }) => {
-  if (!existsSync(SCRIPT_PATH)) throw new Error("예측 소스를 찾지 못했습니다.");
+  const script = input.autoTarget ? AUTOMATION_PATH : SCRIPT_PATH;
+  if (!existsSync(script)) throw new Error("예측 소스를 찾지 못했습니다.");
   const target = input.autoTarget ? "" : resolveForecastDate(input.target);
   if (!input.autoTarget && !isDate(target)) {
     throw new Error("예측 대상일을 YYYY-MM-DD 형식으로 입력하세요.");
@@ -135,10 +137,11 @@ export const executeKospiForecast = async (input: {
   const db = await resolveDbConfig({ settingId: input.dbSettingId });
   if (!db) throw new Error("선택한 DB 연결 설정을 찾을 수 없습니다.");
 
-  const args = [SCRIPT_PATH, "--tp", input.timePoint, "--write", "--mode", "db"];
-  if (target) args.push("--target", target);
-  if (input.timePoint === "T2") args.push("--ready-through", seoulStamp());
-  if (input.llm) args.push("--llm");
+  const args = input.autoTarget
+    ? [script, input.timePoint.toLowerCase(), "--write", "--mode", "db"]
+    : [script, "--tp", input.timePoint, "--write", "--mode", "db", "--target", target];
+  if (!input.autoTarget && input.timePoint === "T2") args.push("--ready-through", seoulStamp());
+  if (!input.autoTarget && input.llm) args.push("--llm");
 
   const output = await runPython(args, {
     ...process.env,
@@ -146,6 +149,9 @@ export const executeKospiForecast = async (input: {
     DP_DB_NAME: db.database,
     DP_DB_USER: db.user,
     DP_DB_PASSWORD: db.password,
+    KOSPI_MLOPS_MODE: "db",
+    KOSPI_PRED_MODE: "db",
+    KOSPI_PREDICT_LLM: input.llm ? "1" : "0",
     PYTHONIOENCODING: "utf-8",
     PYTHONUTF8: "1",
   });
