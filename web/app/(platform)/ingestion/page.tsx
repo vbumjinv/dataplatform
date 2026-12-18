@@ -306,6 +306,7 @@ const getParamDescription = (paramKey: string, role?: string | null) => {
 export default function IngestionPage() {
   const [activeTab, setActiveTab] = useState<IngestionTabKey>("overallStatus");
   const [activeSettingsTab, setActiveSettingsTab] = useState<IngestionSettingsTab>("API 설정");
+  const [apiListSourceId, setApiListSourceId] = useState<number | null>(null);
   const [channelFilter, setChannelFilter] = useState<IngestionChannelFilter>("전체");
   const [ingestionLoading, setIngestionLoading] = useState(false);
   const [ingestionError, setIngestionError] = useState("");
@@ -1054,6 +1055,15 @@ export default function IngestionPage() {
     buildUrlFromSourceParams,
     resolveSourceForRequestUrl,
   ]);
+  const apiListSourceTab =
+    apiListSourceId != null && groupedApiGroups.some((grouped) => grouped.sourceId === apiListSourceId)
+      ? apiListSourceId
+      : null;
+  const visibleApiGroups =
+    apiListSourceTab == null
+      ? groupedApiGroups
+      : groupedApiGroups.filter((grouped) => grouped.sourceId === apiListSourceTab);
+  const visibleApiCount = visibleApiGroups.reduce((count, grouped) => count + grouped.groups.length, 0);
   const ingestionDailyMaxRuns = useMemo(() => {
     const targetRows =
       channelFilter === "전체" || channelFilter === "API" ? ingestionDailyRows : [];
@@ -3077,11 +3087,41 @@ export default function IngestionPage() {
                   API 설정 목록
                 </h3>
                 <span className="inline-flex h-7 items-center rounded-full border border-slate-200 px-3 text-xs font-semibold text-slate-500">
-                  {apiGroupRows.length}건
+                  {visibleApiCount}건
                 </span>
               </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setApiListSourceId(null)}
+                  className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-semibold transition ${
+                    apiListSourceTab == null
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  전체
+                </button>
+                {groupedApiGroups.map((grouped) => (
+                  <button
+                    key={`api-source-tab-${grouped.sourceId}`}
+                    type="button"
+                    onClick={() => setApiListSourceId(grouped.sourceId)}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${
+                      apiListSourceTab === grouped.sourceId
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    {grouped.sourceName}
+                    <span className={apiListSourceTab === grouped.sourceId ? "text-white/70" : "text-slate-400"}>
+                      {grouped.groups.length}
+                    </span>
+                  </button>
+                ))}
+              </div>
               <div className="mt-4 space-y-3">
-            {groupedApiGroups.map((grouped) => (
+            {visibleApiGroups.map((grouped) => (
               <div
                 key={`${grouped.sourceId}-${grouped.sourceName}`}
                 className="overflow-hidden rounded-2xl border border-slate-200"
@@ -3211,7 +3251,7 @@ export default function IngestionPage() {
                 </div>
               </div>
             ))}
-            {groupedApiGroups.length === 0 ? (
+            {visibleApiGroups.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-xs text-slate-500">
                 표시할 API 그룹이 없습니다.
               </div>
