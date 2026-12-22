@@ -8,6 +8,7 @@ export async function register() {
   const { initializeNytScheduler } = await import("./app/api/ingestion/_lib/nyt-scheduler");
   const { initializeKospiForecastScheduler } = await import("./app/api/kospi-forecast/_lib/scheduler");
   const { initializeKospiForecast5Scheduler } = await import("./app/api/kospi-forecast5/_lib/scheduler");
+  const { initializeKospiTabiclScheduler } = await import("./app/api/kospi-forecast-tabicl/_lib/scheduler");
   await initializeIngestionScheduler();
   await initializePipelineScheduler();
   await initializeNewsStockScheduler();
@@ -15,4 +16,5 @@ export async function register() {
   await initializeNytScheduler();
   await initializeKospiForecastScheduler();
   await initializeKospiForecast5Scheduler();
+  await initializeKospiTabiclScheduler();
 }

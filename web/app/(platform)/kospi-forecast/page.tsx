@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { cutoffOf, formatStamp, suggestedPoint, suggestedTargets, type TimeKey as ForecastTimeKey } from "./forecast-dates";
 import Forecast5Panel from "./forecast5-panel";
+import TabiclPanel from "./tabicl-panel";
 
 const DB_SETTING_STORAGE_KEY = "ingestion-selected-db-setting-id";
 
@@ -107,7 +108,7 @@ export default function KospiForecastPage() {
   const [logFilter, setLogFilter] = useState<TimeKey | "ALL">("ALL");
   const [pythonStatus, setPythonStatus] = useState("");
   const [selectedLogId, setSelectedLogId] = useState("");
-  const [horizon, setHorizon] = useState<"1d" | "5d">("1d");
+  const [horizon, setHorizon] = useState<"1d" | "5d" | "tabicl">("1d");
 
   const fetchDbSettings = useCallback(async () => {
     setDbSettingsError("");
@@ -315,6 +316,7 @@ export default function KospiForecastPage() {
         {([
           ["1d", "1거래일"],
           ["5d", "5거래일"],
+          ["tabicl", "TabICL 5거래일"],
         ] as const).map(([key, label]) => (
           <button
             key={key}
@@ -328,7 +330,7 @@ export default function KospiForecastPage() {
           </button>
         ))}
       </div>
-      {horizon === "5d" ? <Forecast5Panel /> : (
+      {horizon === "5d" ? <Forecast5Panel /> : horizon === "tabicl" ? <TabiclPanel /> : (
       <>
       <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">

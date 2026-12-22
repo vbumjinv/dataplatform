@@ -1,0 +1,14 @@
+# TabICLv2 서비스 실행 패키지(연구 kospi_pred2 .venv 와 같은 판, 2026-12-18). torch 는 CPU 판
+pandas==3.1.2
+numpy==2.5.5
+pyarrow==26.0.1
+exchange_calendars==4.13.4
+SQLAlchemy==2.1.9
+psycopg2-binary==2.9.13
+python-dotenv==1.2.4
+scikit-learn==1.9.1
+scipy==1.18.1
+torch==2.15.0
+tabicl[forecast]==2.2.1
+statsmodels==0.15.0   # tabicl.forecast(시간 특징 AutoPeriodicEncoder)가 필요로 함
+matplotlib==3.11.2   # tabicl[forecast] 가 필요로 함(이 코드는 그림을 그리지 않음)

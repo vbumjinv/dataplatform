@@ -47,6 +47,10 @@ next-env.d.ts
 /scripts/kospi-forecast5/outputs/
 /scripts/kospi-forecast5/model/artifacts/W2_cls/champion.joblib
 /data/kospi-forecast5/
+/scripts/kospi-forecast-tabicl/.venv/
+/scripts/kospi-forecast-tabicl/.env
+/scripts/kospi-forecast-tabicl/checkpoint/*.ckpt
+/data/kospi-forecast-tabicl/
 
 # GitHub 파일 한도(100MB)를 넘는 이전 통합본. 화면 예측은 시점별 joblib을 쓴다.
 /scripts/kospi-forecast/model/artifacts/bundle/kospi_models_target_202610.joblib

@@ -1,0 +1,4 @@
+# crontab -e 에 붙여 넣는다(경로는 서버 위치로). 평일 08:30 KST. 휴장일(평일 공휴일)에는 직전 거래일을 다시 내 같은 행을 덮어쓴다(값 같음).
+# 서버 시간대가 KST 가 아니면: cronie(RHEL 계열)는 CRON_TZ 가 맞춰 준다. Debian/Ubuntu 기본 cron 은 CRON_TZ 를 무시하므로 UTC 줄(30 23 * * 0-4)을 쓴다.
+CRON_TZ=Asia/Seoul
+30 8 * * 1-5   /bin/bash /opt/kospi_pred/tabicl/scheduler/run.sh

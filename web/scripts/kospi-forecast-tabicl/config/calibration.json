@@ -1,0 +1,127 @@
+{
+ "covs": [
+  "KR_KORU",
+  "US_ASML",
+  "USETF_XLB",
+  "USETF_HYG",
+  "US_SOX",
+  "USETF_SOXX",
+  "SC",
+  "US_GVZ",
+  "US_VXN",
+  "US_VIX",
+  "US_VIX9D",
+  "US_VIX3M",
+  "US_MU",
+  "US_AMAT",
+  "US_INTC",
+  "US_LRCX",
+  "M_CSI_SENT",
+  "US_SKEW",
+  "KR_EWY",
+  "UR",
+  "ETF_SECURITIES",
+  "M_BSIF"
+ ],
+ "dist": "scale",
+ "raw_h1": {
+  "shift": 0.0,
+  "scale": 1.0
+ },
+ "raw_h2": {
+  "shift": 0.0,
+  "scale": 1.0
+ },
+ "raw_h3": {
+  "shift": 0.0,
+  "scale": 1.0
+ },
+ "raw_h4": {
+  "shift": 0.0,
+  "scale": 1.0
+ },
+ "raw_h5": {
+  "shift": 0.0,
+  "scale": 1.0
+ },
+ "shift_h1": {
+  "shift": -1.3671875e-05,
+  "scale": 1.0
+ },
+ "shift_h2": {
+  "shift": 1.46484375e-05,
+  "scale": 1.0
+ },
+ "shift_h3": {
+  "shift": -0.0002314453125,
+  "scale": 1.0
+ },
+ "shift_h4": {
+  "shift": -0.0002705078125,
+  "scale": 1.0
+ },
+ "shift_h5": {
+  "shift": -0.0010390625,
+  "scale": 1.0
+ },
+ "scale_h1": {
+  "shift": 0.0,
+  "scale": 0.9756862027782315
+ },
+ "scale_h2": {
+  "shift": 0.0,
+  "scale": 0.9839370482077744
+ },
+ "scale_h3": {
+  "shift": 0.0,
+  "scale": 0.9991312369683112
+ },
+ "scale_h4": {
+  "shift": 0.0,
+  "scale": 1.031997344348146
+ },
+ "scale_h5": {
+  "shift": 0.0,
+  "scale": 1.000072268236223
+ },
+ "both_h1": {
+  "shift": -1.0480274947554265e-05,
+  "scale": 0.9757053612380469
+ },
+ "both_h2": {
+  "shift": 2.223920927287789e-05,
+  "scale": 0.9835989841754338
+ },
+ "both_h3": {
+  "shift": -0.00023121798330976166,
+  "scale": 1.000748836330479
+ },
+ "both_h4": {
+  "shift": -0.0002923238015920944,
+  "scale": 1.0340763532138606
+ },
+ "both_h5": {
+  "shift": -0.001039565688484379,
+  "scale": 1.0064026061694014
+ },
+ "platt_h1": {
+  "coef": 1.1497572112635408,
+  "intercept": 0.034878351308631705
+ },
+ "platt_h2": {
+  "coef": 0.9613306526518783,
+  "intercept": 0.005796857813722132
+ },
+ "platt_h3": {
+  "coef": 0.5975532850943519,
+  "intercept": 0.045722554379058755
+ },
+ "platt_h4": {
+  "coef": 0.4108888729474196,
+  "intercept": 0.09468113280259982
+ },
+ "platt_h5": {
+  "coef": 0.35179571286539923,
+  "intercept": 0.1084812391091081
+ }
+}
