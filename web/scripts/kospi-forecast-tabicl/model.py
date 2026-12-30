@@ -1,8 +1,7 @@
 # TabICLv2 서비스 모델 — 패널(features.panel)로 기준일의 코스피 t+1~t+5 누적 로그수익률 분위수 21개와 상승 확률을 낸다.
-# 사전학습 가중치로 맥락 학습만(파인튜닝·재학습 없음). 보정 = 분포 폭(scale) + 상승 확률 로지스틱(config/calibration.json).
+# 사전학습 가중치로 맥락 학습만(파인튜닝·재학습 없음). 보정·축소 없이 원래 분포 그대로(축소는 config 의 shrink 로 켤 수 있음, 지금 0), 상승 확률은 그 분포에서 바로 읽음(따로 보정하면 예상 수익률과 방향이 어긋날 수 있어 쓰지 않음).
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -13,12 +12,11 @@ CONF = Path(__file__).resolve().parent / "config"
 
 
 class TabICLv2:
-    # ── 준비: 설정·보정값 ───────────────────────────────────────────────────
+    # ── 준비: 설정 ───────────────────────────────────────────────────
     def __init__(self, cfg: dict, device: str = "cpu"):
         self.cfg, self.device = cfg, device
         self.levels = cfg["levels"]
         self.H = cfg["horizons"]
-        self.params = json.loads((CONF / "calibration.json").read_text(encoding="utf-8"))
         self.med = self.levels.index(0.5)
 
     def qcols(self, h: int) -> list[str]:
@@ -49,7 +47,7 @@ class TabICLv2:
         f = df.drop(columns="target").to_numpy(np.float32)
         return f[tr - tr[0]], f[te - tr[0]]
 
-    # ── 보정 전 분위수: 그달 첫 거래일 b0 까지 최근 4096 거래일 중 정답 확정 행(r + h <= b0)으로 h 마다 따로 맞춤 ──
+    # ── 분위수: 그달 첫 거래일 b0 까지 최근 4096 거래일 중 정답 확정 행(r + h <= b0)으로 h 마다 따로 맞춤 ──
     #    같은 달 기준일들은 학습 행이 같아 한 번 맞추고 함께 예측한다(모델을 검증할 때와 같은 방식)
     def raw_quantiles(self, panel: pd.DataFrame, dates) -> np.ndarray:
         """반환: (기준일 수, H, 분위수 21)."""
@@ -75,27 +73,34 @@ class TabICLv2:
                 out[idx, h - 1] = reg.predict(Xte, output_type="quantiles", alphas=[float(q) for q in self.levels])
         return np.sort(out, axis=2)                                   # 분위수 교차 방지
 
-    # ── 보정(P7): 분포 폭(scale) + 상승 확률 로지스틱 ─────────────────────────
+    # ── 먼 날짜 과잉 움직임 축소: 중앙값의 추가 움직임(t+h − t+1)을 과거 평균 쪽으로 w 만큼 옮김(분포 모양은 그대로) ─────
+    def shrink(self, panel: pd.DataFrame, dates, rq: np.ndarray) -> np.ndarray:
+        out, days = rq.copy(), panel.index
+        for h, w in ((int(k), v) for k, v in self.cfg["shrink"].items()):
+            extra = (panel[f"y_log{h}"] - panel["y_log1"])[days >= self.cfg["shrink_mean_start"]]
+            for i, b in enumerate(pd.DatetimeIndex(dates)):
+                known = extra.iloc[:max(extra.index.get_loc(b) - h + 1, 0)]          # b 에 결과가 확정된 기준일까지만
+                out[i, h - 1] += w * (known.mean() - (rq[i, h - 1, self.med] - rq[i, 0, self.med]))
+        return out
+
+    # ── 출력: 분위수 + 상승 확률(분포에서 바로 읽음) ─────────────────────
     def prob_above0(self, q: np.ndarray) -> float:
         """분위수 → P(y > 0). 사이는 선형, 범위 밖은 끝 수준의 절반까지만."""
         lv = self.levels
         F = lv[0] / 2 if 0 <= q[0] else 1 - (1 - lv[-1]) / 2 if 0 >= q[-1] else np.interp(0.0, q, lv)
         return 1 - F
 
-    def calibrate(self, rq: np.ndarray) -> pd.Series:
-        """기준일 1개의 보정 전 분위수(H, 21) → q{h}_{level} 보정 분위수 105개 + p_up{h} 5개."""
-        out, dist = {}, self.params["dist"]
+    def to_output(self, rq: np.ndarray) -> pd.Series:
+        """기준일 1개의 분위수(H, 21) → q{h}_{level} 105개 + p_up{h} 5개."""
+        out = {}
         for h in range(1, self.H + 1):
             q = rq[h - 1]
-            c, w = self.params[f"{dist}_h{h}"], self.params[f"platt_h{h}"]
-            m = q[self.med]
-            out |= dict(zip(self.qcols(h), m + c["shift"] + c["scale"] * (q - m)))
-            p = float(np.clip(self.prob_above0(q), 1e-6, 1 - 1e-6))   # 보정 전 분포의 P(y > 0)
-            out[f"p_up{h}"] = 1 / (1 + np.exp(-(w["coef"] * np.log(p / (1 - p)) + w["intercept"])))
+            out |= dict(zip(self.qcols(h), q))
+            out[f"p_up{h}"] = float(np.clip(self.prob_above0(q), 1e-6, 1 - 1e-6))
         return pd.Series(out)
 
     def predict(self, panel: pd.DataFrame, dates) -> pd.DataFrame:
-        """반환: 행 = 기준일, 열 = 보정 분위수 105개 + 상승 확률 5개."""
+        """반환: 행 = 기준일, 열 = 분위수 105개 + 상승 확률 5개."""
         dates = pd.DatetimeIndex(dates)
-        rq = self.raw_quantiles(panel, dates)
-        return pd.DataFrame([self.calibrate(r) for r in rq], index=dates)
+        rq = self.shrink(panel, dates, self.raw_quantiles(panel, dates))
+        return pd.DataFrame([self.to_output(r) for r in rq], index=dates)

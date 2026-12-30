@@ -1,6 +1,12 @@
 {
  "_설명": "TabICLv2 서비스 설정. 입력 테이블·조건·열이 바뀌면 variables·kospi 만 고친다. 변수·보정이 바뀌면 model_version 을 올린다",
- "model_version": "tabicl-v2-ts_22c_scale_v1",
+ "model_version": "tabicl-v2-ts_22c_raw_v2",
+ "_shrink_설명": "먼 날짜 과잉 움직임 축소 세기. 4 = t+4, 5 = t+5. 0 = 축소 안 함(TabICLv2 원래 예측, 지금 값), 0.8 = 추가 움직임을 80% 줄임. 바꾸면 model_version 도 바꾼다. shrink_mean_start = 과거 평균을 재는 첫 기준일",
+ "shrink": {
+  "4": 0,
+  "5": 0
+ },
+ "shrink_mean_start": "2011-05-02",
  "model": {
   "checkpoint_version": "tabicl-regressor-v2-20260212.ckpt",
   "context": 4096,
