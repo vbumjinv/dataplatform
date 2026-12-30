@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findPykrxDataset, PYKRX_DATASETS } from "@/app/api/ingestion/_lib/pykrx-datasets";
 
 type ApiParam = {
@@ -41,8 +41,51 @@ type Props = {
   open: boolean;
   templates: ApiSource[];
   sources: ApiSource[];
+  dbSettingId?: string;
   onClose: () => void;
   onCompleted: () => void;
+};
+
+type KosisRefreshStatus = {
+  state: "idle" | "running" | "success" | "error" | "interrupted";
+  currentViewName: string | null;
+  viewIndex: number;
+  viewCount: number;
+  calls: number;
+  rows: number;
+  foldersDone: number;
+  foldersQueued: number;
+  message: string;
+  error: string | null;
+};
+
+type BokRefreshStatus = {
+  state: "idle" | "running" | "success" | "error" | "interrupted";
+  calls: number;
+  rows: number;
+  total: number;
+  message: string;
+  error: string | null;
+};
+
+type DatagokrRefreshStatus = {
+  state: "idle" | "running" | "success" | "error" | "interrupted";
+  calls: number;
+  rows: number;
+  total: number;
+  message: string;
+  error: string | null;
+};
+
+type FredRefreshStatus = {
+  state: "idle" | "running" | "success" | "error" | "interrupted";
+  currentCategory: string | null;
+  calls: number;
+  rows: number;
+  foldersDone: number;
+  foldersQueued: number;
+  message: string;
+  error: string | null;
 };
 
 type Step =
@@ -499,6 +542,7 @@ export default function UserApiRegistrationModal({
   open,
   templates,
   sources,
+  dbSettingId,
   onClose,
   onCompleted,
 }: Props) {
@@ -513,6 +557,9 @@ export default function UserApiRegistrationModal({
   const [bokError, setBokError] = useState("");
   const [bokExpanded, setBokExpanded] = useState<Set<string>>(new Set());
   const [bokSelectedStatCode, setBokSelectedStatCode] = useState<string | null>(null);
+  const [bokRefresh, setBokRefresh] = useState<BokRefreshStatus | null>(null);
+  const [bokRefreshStarting, setBokRefreshStarting] = useState(false);
+  const bokRefreshStateRef = useRef<BokRefreshStatus["state"] | null>(null);
   const [krxStats, setKrxStats] = useState<KrxApiItem[]>([]);
   const [krxLoading, setKrxLoading] = useState(false);
   const [krxError, setKrxError] = useState("");
@@ -534,9 +581,15 @@ export default function UserApiRegistrationModal({
   const [kosisSelectedNodeId, setKosisSelectedNodeId] = useState<number | null>(null);
   const [kosisUserStatsId, setKosisUserStatsId] = useState("");
   const [kosisCycle, setKosisCycle] = useState("M");
+  const [kosisRefresh, setKosisRefresh] = useState<KosisRefreshStatus | null>(null);
+  const [kosisRefreshStarting, setKosisRefreshStarting] = useState(false);
+  const kosisRefreshStateRef = useRef<KosisRefreshStatus["state"] | null>(null);
   const [datagokrStats, setDatagokrStats] = useState<DatagokrStatItem[]>([]);
   const [datagokrLoading, setDatagokrLoading] = useState(false);
   const [datagokrError, setDatagokrError] = useState("");
+  const [datagokrRefresh, setDatagokrRefresh] = useState<DatagokrRefreshStatus | null>(null);
+  const [datagokrRefreshStarting, setDatagokrRefreshStarting] = useState(false);
+  const datagokrRefreshStateRef = useRef<DatagokrRefreshStatus["state"] | null>(null);
   const [datagokrAppliedQuery, setDatagokrAppliedQuery] = useState("");
   const [datagokrSearchResults, setDatagokrSearchResults] = useState<DatagokrStatItem[]>([]);
   const [datagokrSelectedStatCode, setDatagokrSelectedStatCode] = useState<string | null>(null);
@@ -556,6 +609,9 @@ export default function UserApiRegistrationModal({
   const [fredChildrenByParent, setFredChildrenByParent] = useState<Record<string, FredTreeNode[]>>({});
   const [fredLoadedParentKeys, setFredLoadedParentKeys] = useState<Set<string>>(new Set());
   const [fredLoadingParentKeys, setFredLoadingParentKeys] = useState<Set<string>>(new Set());
+  const [fredRefresh, setFredRefresh] = useState<FredRefreshStatus | null>(null);
+  const [fredRefreshStarting, setFredRefreshStarting] = useState(false);
+  const fredRefreshStateRef = useRef<FredRefreshStatus["state"] | null>(null);
   // OECD: KRX 처럼 큐레이션된 지표 목록에서 선택한다. 주기는 선택 지표에 고정된다.
   const [oecdStats, setOecdStats] = useState<OecdApiItem[]>([]);
   const [oecdLoading, setOecdLoading] = useState(false);
@@ -1707,12 +1763,298 @@ export default function UserApiRegistrationModal({
     },
     [kosisLoadedParentKeys, kosisParentKey],
   );
+  const reloadKosisCatalog = useCallback(() => {
+    setKosisStats([]);
+    setKosisLoadedParentKeys(new Set());
+    setKosisLoadingParentKeys(new Set());
+    setKosisExpanded(new Set());
+    setKosisSelectedNodeId(null);
+    setKosisSearchResults([]);
+    setKosisAppliedQuery("");
+    setTargetQuery("");
+    setKosisError("");
+  }, []);
+  const readKosisRefreshStatus = useCallback(async () => {
+    const response = await fetch("/api/ingestion/kosis-stat-list/refresh");
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      status?: KosisRefreshStatus;
+      error?: string;
+    };
+    if (!response.ok || !payload.ok || !payload.status) {
+      throw new Error(payload.error || "통계청 목록 최신화 상태를 확인하지 못했습니다.");
+    }
+    setKosisRefresh(payload.status);
+    return payload.status;
+  }, []);
+  const reloadBokCatalog = useCallback(() => {
+    setBokStats([]);
+    setBokExpanded(new Set());
+    setBokSelectedStatCode(null);
+    setBokAppliedQuery("");
+    setTargetQuery("");
+    setBokError("");
+  }, []);
+  const readBokRefreshStatus = useCallback(async () => {
+    const response = await fetch("/api/ingestion/bok-stat-list/refresh");
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      status?: BokRefreshStatus;
+      error?: string;
+    };
+    if (!response.ok || !payload.ok || !payload.status) {
+      throw new Error(payload.error || "한국은행 목록 최신화 상태를 확인하지 못했습니다.");
+    }
+    setBokRefresh(payload.status);
+    return payload.status;
+  }, []);
+  const startBokRefresh = async () => {
+    setBokRefreshStarting(true);
+    setBokError("");
+    try {
+      const numericId = Number(dbSettingId);
+      const response = await fetch("/api/ingestion/bok-stat-list/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dbSettingId: Number.isFinite(numericId) && numericId > 0 ? numericId : null,
+        }),
+      });
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        status?: BokRefreshStatus;
+        error?: string;
+      };
+      if (!response.ok || !payload.ok || !payload.status) {
+        throw new Error(payload.error || "한국은행 목록 최신화를 시작하지 못했습니다.");
+      }
+      setBokRefresh(payload.status);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "한국은행 목록 최신화를 시작하지 못했습니다.";
+      setBokError(message);
+    } finally {
+      setBokRefreshStarting(false);
+    }
+  };
+  const reloadDatagokrCatalog = useCallback(() => {
+    setDatagokrStats([]);
+    setDatagokrExpanded(new Set());
+    setDatagokrSelectedStatCode(null);
+    setDatagokrSearchResults([]);
+    setDatagokrAppliedQuery("");
+    setTargetQuery("");
+    setDatagokrError("");
+  }, []);
+  const readDatagokrRefreshStatus = useCallback(async () => {
+    const response = await fetch("/api/ingestion/datagokr-stat-list/refresh");
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      status?: DatagokrRefreshStatus;
+      error?: string;
+    };
+    if (!response.ok || !payload.ok || !payload.status) {
+      throw new Error(payload.error || "공공데이터포털 목록 최신화 상태를 확인하지 못했습니다.");
+    }
+    setDatagokrRefresh(payload.status);
+    return payload.status;
+  }, []);
+  const startDatagokrRefresh = async () => {
+    setDatagokrRefreshStarting(true);
+    setDatagokrError("");
+    try {
+      const numericId = Number(dbSettingId);
+      const response = await fetch("/api/ingestion/datagokr-stat-list/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dbSettingId: Number.isFinite(numericId) && numericId > 0 ? numericId : null,
+        }),
+      });
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        status?: DatagokrRefreshStatus;
+        error?: string;
+      };
+      if (!response.ok || !payload.ok || !payload.status) {
+        throw new Error(payload.error || "공공데이터포털 목록 최신화를 시작하지 못했습니다.");
+      }
+      setDatagokrRefresh(payload.status);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "공공데이터포털 목록 최신화를 시작하지 못했습니다.";
+      setDatagokrError(message);
+    } finally {
+      setDatagokrRefreshStarting(false);
+    }
+  };
+  const reloadFredCatalog = useCallback(() => {
+    setFredRoots([]);
+    setFredChildrenByParent({});
+    setFredLoadedParentKeys(new Set());
+    setFredLoadingParentKeys(new Set());
+    setFredExpanded(new Set());
+    setFredSelectedNodeId(null);
+    setFredSelectedStat(null);
+    setFredSearchResults([]);
+    setFredAppliedQuery("");
+    setTargetQuery("");
+    setFredError("");
+    setFredLoadingRoots(false);
+    setFredLoadingSearch(false);
+  }, []);
+  const readFredRefreshStatus = useCallback(async () => {
+    const response = await fetch("/api/ingestion/fred-stat-list/refresh");
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      status?: FredRefreshStatus;
+      error?: string;
+    };
+    if (!response.ok || !payload.ok || !payload.status) {
+      throw new Error(payload.error || "FRED 목록 최신화 상태를 확인하지 못했습니다.");
+    }
+    setFredRefresh(payload.status);
+    return payload.status;
+  }, []);
+  const startFredRefresh = async () => {
+    setFredRefreshStarting(true);
+    setFredError("");
+    try {
+      const numericId = Number(dbSettingId);
+      const response = await fetch("/api/ingestion/fred-stat-list/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dbSettingId: Number.isFinite(numericId) && numericId > 0 ? numericId : null,
+        }),
+      });
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        status?: FredRefreshStatus;
+        error?: string;
+      };
+      if (!response.ok || !payload.ok || !payload.status) {
+        throw new Error(payload.error || "FRED 목록 최신화를 시작하지 못했습니다.");
+      }
+      setFredRefresh(payload.status);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "FRED 목록 최신화를 시작하지 못했습니다.";
+      setFredError(message);
+    } finally {
+      setFredRefreshStarting(false);
+    }
+  };
+  const startKosisRefresh = async () => {
+    setKosisRefreshStarting(true);
+    setKosisError("");
+    try {
+      const numericId = Number(dbSettingId);
+      const response = await fetch("/api/ingestion/kosis-stat-list/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dbSettingId: Number.isFinite(numericId) && numericId > 0 ? numericId : null,
+        }),
+      });
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        status?: KosisRefreshStatus;
+        error?: string;
+      };
+      if (!response.ok || !payload.ok || !payload.status) {
+        throw new Error(payload.error || "통계청 목록 최신화를 시작하지 못했습니다.");
+      }
+      setKosisRefresh(payload.status);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "통계청 목록 최신화를 시작하지 못했습니다.";
+      setKosisError(message);
+    } finally {
+      setKosisRefreshStarting(false);
+    }
+  };
   useEffect(() => {
     if (!open || step !== "target" || selectedProvider !== "kosis") return;
     const rootKey = kosisParentKey("*");
     if (kosisLoadedParentKeys.has(rootKey) || kosisLoading) return;
     void loadKosisChildren("*");
   }, [kosisLoadedParentKeys, kosisLoading, loadKosisChildren, open, selectedProvider, step, kosisParentKey]);
+  useEffect(() => {
+    if (!open || selectedProvider !== "kosis") return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const status = await readKosisRefreshStatus();
+        if (cancelled) return;
+        const previous = kosisRefreshStateRef.current;
+        kosisRefreshStateRef.current = status.state;
+        if (previous === "running" && status.state === "success") {
+          reloadKosisCatalog();
+        }
+      } catch {
+        // 상태 조회 실패는 다음 주기에 다시 확인합니다.
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [open, readKosisRefreshStatus, reloadKosisCatalog, selectedProvider]);
+  useEffect(() => {
+    if (!open || selectedProvider !== "bok") return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const status = await readBokRefreshStatus();
+        if (cancelled) return;
+        const previous = bokRefreshStateRef.current;
+        bokRefreshStateRef.current = status.state;
+        if (previous === "running" && status.state === "success") {
+          reloadBokCatalog();
+        }
+      } catch {
+        // 상태 조회 실패는 다음 주기에 다시 확인합니다.
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [open, readBokRefreshStatus, reloadBokCatalog, selectedProvider]);
+  useEffect(() => {
+    if (!open || selectedProvider !== "datagokr") return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const status = await readDatagokrRefreshStatus();
+        if (cancelled) return;
+        const previous = datagokrRefreshStateRef.current;
+        datagokrRefreshStateRef.current = status.state;
+        if (previous === "running" && status.state === "success") {
+          reloadDatagokrCatalog();
+        }
+      } catch {
+        // 상태 조회 실패는 다음 주기에 다시 확인합니다.
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [open, readDatagokrRefreshStatus, reloadDatagokrCatalog, selectedProvider]);
   useEffect(() => {
     if (!open || step !== "target" || selectedProvider !== "datagokr") return;
     if (datagokrStats.length > 0 || datagokrLoading) return;
@@ -1774,6 +2116,31 @@ export default function UserApiRegistrationModal({
     };
     void fetchFredRoots();
   }, [fredLoadingRoots, fredRoots.length, open, selectedProvider, step]);
+  useEffect(() => {
+    if (!open || selectedProvider !== "fred") return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const status = await readFredRefreshStatus();
+        if (cancelled) return;
+        const previous = fredRefreshStateRef.current;
+        fredRefreshStateRef.current = status.state;
+        if (previous === "running" && status.state === "success") {
+          reloadFredCatalog();
+        }
+      } catch {
+        // 상태 조회 실패는 다음 주기에 다시 확인합니다.
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [open, readFredRefreshStatus, reloadFredCatalog, selectedProvider]);
 
   const periodType = useMemo(() => {
     if (selectedProvider === "bok" && selectedBokStat) {
@@ -4236,6 +4603,39 @@ export default function UserApiRegistrationModal({
               </div>
               {selectedProvider === "bok" ? (
                 <div className="space-y-4">
+                  <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-xs text-slate-600">
+                      <p className="font-semibold text-slate-800">한국은행 목록 최신화</p>
+                      <p className="mt-1">
+                        {bokRefresh?.message ||
+                          "한국은행에서 최신 분류와 통계표를 다시 받아 목록을 갱신합니다."}
+                      </p>
+                      {bokRefresh?.state === "running" ? (
+                        <p className="mt-1 text-slate-500">
+                          호출 {bokRefresh.calls.toLocaleString("ko-KR")}회 · 저장{" "}
+                          {bokRefresh.rows.toLocaleString("ko-KR")}건
+                          {bokRefresh.total > 0
+                            ? ` / ${bokRefresh.total.toLocaleString("ko-KR")}건`
+                            : ""}
+                        </p>
+                      ) : null}
+                      {bokRefresh?.state === "error" && bokRefresh.error ? (
+                        <p className="mt-1 text-rose-600">{bokRefresh.error}</p>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void startBokRefresh()}
+                      disabled={bokRefreshStarting || bokRefresh?.state === "running"}
+                      className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400"
+                    >
+                      {bokRefresh?.state === "running"
+                        ? "최신화 중"
+                        : bokRefresh?.state === "interrupted" || bokRefresh?.state === "error"
+                          ? "최신화 다시하기"
+                          : "목록 최신화"}
+                    </button>
+                  </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
                     <input
                       value={targetQuery}
@@ -4327,6 +4727,39 @@ export default function UserApiRegistrationModal({
                 </div>
               ) : selectedProvider === "kosis" ? (
                 <div className="space-y-4">
+                  <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-xs text-slate-600">
+                      <p className="font-semibold text-slate-800">통계청 목록 최신화</p>
+                      <p className="mt-1">
+                        {kosisRefresh?.message ||
+                          "통계청에서 최신 분류와 통계표를 다시 받아 목록을 갱신합니다."}
+                      </p>
+                      {kosisRefresh?.state === "running" ? (
+                        <p className="mt-1 text-slate-500">
+                          {kosisRefresh.currentViewName
+                            ? `${kosisRefresh.currentViewName} · `
+                            : ""}
+                          호출 {kosisRefresh.calls.toLocaleString("ko-KR")}회 · 저장{" "}
+                          {kosisRefresh.rows.toLocaleString("ko-KR")}건
+                        </p>
+                      ) : null}
+                      {kosisRefresh?.state === "error" && kosisRefresh.error ? (
+                        <p className="mt-1 text-rose-600">{kosisRefresh.error}</p>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void startKosisRefresh()}
+                      disabled={kosisRefreshStarting || kosisRefresh?.state === "running"}
+                      className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400"
+                    >
+                      {kosisRefresh?.state === "running"
+                        ? "최신화 중"
+                        : kosisRefresh?.state === "interrupted" || kosisRefresh?.state === "error"
+                          ? "최신화 이어하기"
+                          : "목록 최신화"}
+                    </button>
+                  </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
                     <input
                       value={targetQuery}
@@ -4424,6 +4857,39 @@ export default function UserApiRegistrationModal({
                 </div>
               ) : selectedProvider === "datagokr" ? (
                 <div className="space-y-4">
+                  <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-xs text-slate-600">
+                      <p className="font-semibold text-slate-800">공공데이터포털 목록 최신화</p>
+                      <p className="mt-1">
+                        {datagokrRefresh?.message ||
+                          "공공데이터포털에서 최신 기관과 오픈API를 다시 받아 목록을 갱신합니다."}
+                      </p>
+                      {datagokrRefresh?.state === "running" ? (
+                        <p className="mt-1 text-slate-500">
+                          호출 {datagokrRefresh.calls.toLocaleString("ko-KR")}회 · 저장{" "}
+                          {datagokrRefresh.rows.toLocaleString("ko-KR")}건
+                          {datagokrRefresh.total > 0
+                            ? ` / ${datagokrRefresh.total.toLocaleString("ko-KR")}건`
+                            : ""}
+                        </p>
+                      ) : null}
+                      {datagokrRefresh?.state === "error" && datagokrRefresh.error ? (
+                        <p className="mt-1 text-rose-600">{datagokrRefresh.error}</p>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void startDatagokrRefresh()}
+                      disabled={datagokrRefreshStarting || datagokrRefresh?.state === "running"}
+                      className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400"
+                    >
+                      {datagokrRefresh?.state === "running"
+                        ? "최신화 중"
+                        : datagokrRefresh?.state === "interrupted" || datagokrRefresh?.state === "error"
+                          ? "최신화 다시하기"
+                          : "목록 최신화"}
+                    </button>
+                  </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
                     <input
                       value={targetQuery}
@@ -4513,6 +4979,37 @@ export default function UserApiRegistrationModal({
                 </div>
               ) : selectedProvider === "fred" ? (
                 <div className="space-y-4">
+                  <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-xs text-slate-600">
+                      <p className="font-semibold text-slate-800">FRED 목록 최신화</p>
+                      <p className="mt-1">
+                        {fredRefresh?.message ||
+                          "FRED에서 최신 카테고리와 시리즈를 다시 받아 목록을 갱신합니다."}
+                      </p>
+                      {fredRefresh?.state === "running" ? (
+                        <p className="mt-1 text-slate-500">
+                          {fredRefresh.currentCategory ? `${fredRefresh.currentCategory} · ` : ""}
+                          호출 {fredRefresh.calls.toLocaleString("ko-KR")}회 · 저장{" "}
+                          {fredRefresh.rows.toLocaleString("ko-KR")}건
+                        </p>
+                      ) : null}
+                      {fredRefresh?.state === "error" && fredRefresh.error ? (
+                        <p className="mt-1 text-rose-600">{fredRefresh.error}</p>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void startFredRefresh()}
+                      disabled={fredRefreshStarting || fredRefresh?.state === "running"}
+                      className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400"
+                    >
+                      {fredRefresh?.state === "running"
+                        ? "최신화 중"
+                        : fredRefresh?.state === "interrupted" || fredRefresh?.state === "error"
+                          ? "최신화 이어하기"
+                          : "목록 최신화"}
+                    </button>
+                  </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
                     <input
                       value={targetQuery}

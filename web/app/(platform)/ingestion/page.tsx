@@ -5384,6 +5384,7 @@ export default function IngestionPage() {
         open={showUserApiRegisterModal}
         templates={apiTemplates}
         sources={apiList}
+        dbSettingId={selectedDbSettingId}
         onClose={() => setShowUserApiRegisterModal(false)}
         onCompleted={() => {
           void fetchApiList();
